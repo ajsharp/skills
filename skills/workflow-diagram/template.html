@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System diagram</title>
+<meta name="claude:search" content="An interactive system diagram on a canvas you can pan and zoom. Pick a walkthrough to dim the rest and step through it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a drafting sheet. Narrow index of walkthroughs on the left, the
+   drawing fills the rest, one caption strip under it that narrates the step. */
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#17212b; --muted:#5a6775; --line:#c9d1da;
+  --accent:#1657d0; --warn:#c2410c;
+  --t-person:#a85d06; --t-agent:#6a4bd4; --t-core:#0a7c84; --t-worker:#2c7a3a;
+  --t-outside:#566473; --t-other:#b03468;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0f151b; --panel:#18212b; --ink:#e7edf3; --muted:#9ba8b5; --line:#303c49;
+    --accent:#73a9ff; --warn:#fb923c;
+    --t-person:#f0b25a; --t-agent:#a995ff; --t-core:#4fd1d9; --t-worker:#74cf83;
+    --t-outside:#a7b4c2; --t-other:#f58bb7;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f151b; --panel:#18212b; --ink:#e7edf3; --muted:#9ba8b5; --line:#303c49;
+  --accent:#73a9ff; --warn:#fb923c;
+  --t-person:#f0b25a; --t-agent:#a995ff; --t-core:#4fd1d9; --t-worker:#74cf83;
+  --t-outside:#a7b4c2; --t-other:#f58bb7;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);display:grid;grid-template-columns:292px minmax(0,1fr);overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px;padding:18px 16px;overflow-y:auto;min-height:0}
+h1{font:600 21px/1.15 var(--display);margin:0;text-wrap:balance}
+#summary{margin:0;color:var(--muted);font-size:13px}
+h2{font:600 11px/1 var(--display);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+#list{display:flex;flex-direction:column;gap:4px;list-style:none;margin:0;padding:0}
+#list button{width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 9px;display:grid;grid-template-columns:22px 1fr;gap:2px 6px;align-items:baseline}
+#list button:hover{background:var(--bg)}
+#list button[aria-current="true"]{background:var(--bg);border-color:var(--accent)}
+#list .n{font:600 12px var(--display);color:var(--muted);font-variant-numeric:tabular-nums}
+#list button[aria-current="true"] .n{color:var(--accent)}
+#list .t{font-weight:500}
+#list .c{grid-column:2;color:var(--muted);font-size:12.5px;display:none}
+#list button[aria-current="true"] .c{display:block}
+#key{display:flex;flex-direction:column;gap:14px}
+#key ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+#key li{display:flex;gap:9px;align-items:center}
+#key svg{flex:none;color:var(--ink)}
+#key .notes li{display:block;color:var(--muted)}
+#key .notes b{color:var(--ink);font-weight:600}
+.sw{width:13px;height:13px;border-radius:4px;border:1.5px solid currentColor;flex:none;background:color-mix(in srgb,currentColor 14%,transparent)}
+
+main{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+#stage{position:relative;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+#tools{position:absolute;top:12px;right:12px;display:flex;gap:6px}
+#tools button,#keybtn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 11px;min-width:36px;font-weight:500}
+#tools button:hover{border-color:var(--muted)}
+#keybtn{display:none}
+#info{position:absolute;top:12px;left:12px;max-width:min(320px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgb(0 0 0 / .12);pointer-events:none}
+#info[hidden]{display:none}
+#info b{display:block;font:600 14px var(--body)}
+#info span{color:var(--muted);font-size:13px}
+
+#bar{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+#bar button{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:500;white-space:nowrap}
+#bar button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+#bar button:disabled{opacity:.4;cursor:default}
+#where{font:600 11px/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:3px;font-variant-numeric:tabular-nums}
+#text{margin:0;max-width:78ch;min-height:2.9em}
+
+@media (max-width:760px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:10px 0 8px;gap:8px;overflow:visible}
+  h1{font-size:17px;padding:0 16px}
+  #summary,aside>section>h2{display:none}
+  #list{flex-direction:row;overflow-x:auto;padding:2px 16px 4px;gap:6px;scrollbar-width:none}
+  #list li{flex:none}
+  #list button{display:flex;gap:6px;border-color:var(--line);border-radius:999px;padding:5px 11px;white-space:nowrap}
+  #list button[aria-current="true"] .c{display:none}
+  #key{display:none;position:fixed;z-index:5;left:12px;right:12px;bottom:12px;max-height:70%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 10px 30px rgb(0 0 0 / .25)}
+  #key.open{display:flex}
+  #keybtn{display:block}
+  #bar{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:10px 12px}
+  #bar button{padding:8px 10px}
+  #text{font-size:13px;min-height:4.3em}
+}
+</style>
+</head>
+<body>
+<aside>
+  <h1 id="title"></h1>
+  <p id="summary"></p>
+  <section>
+    <h2 id="listLabel">Walkthroughs</h2>
+    <ol id="list"></ol>
+  </section>
+  <div id="key">
+    <section><h2>Arrows</h2><ul id="keyEdges"></ul></section>
+    <section><h2>Boxes</h2><ul id="keyTones"></ul></section>
+    <section><h2>Notes</h2><ul id="keyNotes" class="notes"></ul></section>
+  </div>
+</aside>
+<main>
+  <div id="stage">
+    <canvas id="c" aria-label="System diagram. Use the list to walk through it."></canvas>
+    <div id="info" hidden><b></b><span></span></div>
+    <div id="tools">
+      <button id="keybtn" type="button">Key</button>
+      <button id="zout" type="button" aria-label="Zoom out">−</button>
+      <button id="zin" type="button" aria-label="Zoom in">+</button>
+      <button id="fit" type="button">Fit</button>
+    </div>
+  </div>
+  <div id="bar">
+    <button id="prev" type="button" aria-label="Previous step">← Back</button>
+    <div><div id="where"></div><p id="text"></p></div>
+    <button id="next" type="button" aria-label="Next step">Next →</button>
+  </div>
+</main>
+
+<script>
+/* ===========================================================================
+   SPEC: the only part to change for another design. The renderer below is generic.
+
+   title, summary   strings shown in the side panel.
+   notes            [[term, meaning]] short glossary shown in the key.
+   groups[]         regions drawn behind nodes.
+                    { id, label, note?, tone, x, y, w, h }
+   nodes[]          boxes.
+                    { id, label, sub?, about?, group?, tone?, x, y, w, h }
+                    tone defaults to the group's tone.
+   edges[]          arrows. Every edge needs a label.
+                    { id, from, to, label, style, both?, unknown?,
+                      via?: [[x,y],...]       corner points, in order
+                      fromPt?, toPt?: [x,y]   exact end points (default: box edge
+                                              on the line to the next point)
+                      labelAt?: 0..1          position along the path (default .5)
+                      labelDx?, labelDy?      nudge the label }
+                    unknown:true draws it dashed in the warning colour with a "?".
+   scenarios[]      one per question or requirement the drawing must answer.
+                    { id, title, claim, steps: [{ text, nodes?: [id], edges?: [ref] }] }
+                    An edge ref is the edge id; prefix "<" when the thing
+                    travels against the arrow (to -> from). End nodes of the
+                    step's edges light up automatically.
+
+   tones{}          optional names for the colours, shown in the key.
+   listLabel        optional heading over the scenario list.
+
+   tones   person | agent | core | worker | outside | other
+   styles  push | webhook | api | open | human | internal
+   Coordinates are world units; 1 unit = 1px at 100% zoom. Text is 16/12.5px,
+   so boxes around 180 x 72 hold a label plus two lines of sub text.
+   =========================================================================== */
+const SPEC = {
+  title: 'Answering support email',
+  summary: 'Made-up example. An AI agent drafts every reply, a checker decides if it can go out, and a person handles the rest.',
+  listLabel: 'Questions',
+  notes: [
+    ['Sure', 'The checker found every fact in the help docs.'],
+    ['Ticket', 'One customer email and every reply to it.'],
+  ],
+  tones: { person:'People', agent:'AI agents', core:'Our own code', outside:'Someone else\'s product' },
+  groups: [
+    { id:'app', label:'Our app', tone:'core', x:300, y:200, w:530, h:300 },
+  ],
+  nodes: [
+    { id:'customer', label:'Customer', sub:'in their own inbox', tone:'person', x:40, y:60, w:180, h:72,
+      about:'Never sees any of this. They send an email and get an answer.' },
+    { id:'mail', label:'Mail service', sub:'sends and receives', tone:'outside', x:330, y:60, w:180, h:72,
+      about:'Turns each incoming email into a webhook, and sends replies in the same thread.' },
+    { id:'queue', label:'Ticket queue', sub:'one ticket per email', group:'app', x:330, y:250, w:180, h:72,
+      about:'Holds tickets until the reply agent is free.' },
+    { id:'store', label:'Ticket store', sub:'every ticket and reply', group:'app', x:330, y:400, w:180, h:72,
+      about:'Keeps the full history so past answers can be reused.' },
+    { id:'agent', label:'Reply agent', sub:'drafts the answer', group:'app', tone:'agent', x:620, y:250, w:180, h:72,
+      about:'Looks up the facts first, then asks the AI model for a draft.' },
+    { id:'checker', label:'Checker', sub:'can this go out?', group:'app', tone:'agent', x:620, y:400, w:180, h:72,
+      about:'Compares each fact in the draft with the help docs.' },
+    { id:'model', label:'AI model', sub:'writes the draft', tone:'outside', x:1040, y:250, w:180, h:72,
+      about:'Any chat model. It can be swapped without changing the rest.' },
+    { id:'docs', label:'Help docs', sub:'the source of truth', tone:'outside', x:1040, y:400, w:180, h:72,
+      about:'If a fact is not here, the checker will not let it go out.' },
+    { id:'lead', label:'Support lead', sub:'gets the hard ones', tone:'person', x:620, y:580, w:180, h:72,
+      about:'Sees the draft and the history, and writes the final answer.' },
+  ],
+  edges: [
+    { id:'customer-mail', from:'customer', to:'mail', label:'email, reply', style:'human', both:true, labelDy:-16 },
+    { id:'mail-queue', from:'mail', to:'queue', label:'new email', style:'webhook' },
+    { id:'queue-agent', from:'queue', to:'agent', label:'wakes', style:'push', labelDy:-15, labelAt:.35 },
+    { id:'queue-store', from:'queue', to:'store', label:'saves ticket', style:'internal' },
+    { id:'agent-model', from:'agent', to:'model', label:'facts out, draft back', style:'api', both:true, labelDy:-15 },
+    { id:'agent-docs', from:'agent', to:'docs', label:'looks up facts', style:'api', labelAt:.55 },
+    { id:'agent-checker', from:'agent', to:'checker', label:'draft', style:'internal' },
+    { id:'checker-mail', from:'checker', to:'mail', label:'sure: send it', style:'push', via:[[565,436],[565,96]], labelAt:.28 },
+    { id:'checker-lead', from:'checker', to:'lead', label:'not sure: ask a person', style:'push' },
+    { id:'lead-mail', from:'lead', to:'mail', label:'writes the answer', style:'human', via:[[265,616],[265,118]], toPt:[330,118], labelAt:.5 },
+    { id:'lead-docs', from:'lead', to:'docs', label:'adds the missing fact?', style:'human', unknown:true, via:[[1130,616]], labelAt:.4 },
+  ],
+  scenarios: [
+    { id:'easy', title:'An easy question', claim:'Most emails get an answer with no person involved.',
+      steps: [
+        { text:'A customer emails a question. The mail service passes it to our app.', edges:['customer-mail','mail-queue'] },
+        { text:'The queue saves the ticket and wakes the reply agent.', edges:['queue-store','queue-agent'] },
+        { text:'The agent looks up the facts, then gets a draft from the AI model.', edges:['agent-docs','agent-model'] },
+        { text:'The checker finds every fact in the docs, so the reply goes out.', edges:['agent-checker','checker-mail','<customer-mail'] },
+      ] },
+    { id:'hard', title:'A hard question', claim:'Anything the checker can\'t confirm goes to a person.',
+      steps: [
+        { text:'The draft includes something the docs don\'t cover.', edges:['agent-checker'] },
+        { text:'The checker stops it and hands it to the support lead, with the history.', edges:['checker-lead'] },
+        { text:'The lead writes the answer. It goes out in the same thread.', edges:['lead-mail','<customer-mail'] },
+      ] },
+    { id:'learning', title:'Getting better', claim:'Each hard question should only be hard once.',
+      steps: [
+        { text:'Open question: who adds the missing fact to the docs, and when?', edges:['lead-docs'] },
+        { text:'Once it is there, the agent finds it the next time.', edges:['agent-docs'] },
+      ] },
+  ],
+};
+
+/* =============================== renderer =============================== */
+(() => {
+  const STYLES = {
+    push:     { name:'Push message', dash:[], w:2 },
+    webhook:  { name:'Webhook', dash:[9,5], w:2 },
+    api:      { name:'API call', dash:[13,4,2,4], w:2 },
+    open:     { name:'Held-open connection', dash:[1,7], w:3.6, cap:'round' },
+    human:    { name:'A person, directly', dash:[], w:3.4, tone:'person' },
+    internal: { name:'Inside one system', dash:[], w:1.2, soft:true },
+  };
+  const TONE_NAMES = { person:'People', agent:'AI agents', core:'Our own code', worker:'Workers', outside:'Someone else\'s product', other:'Another system', ...SPEC.tones };
+  const $ = id => document.getElementById(id);
+  const cv = $('c'), ctx = cv.getContext('2d'), stage = $('stage');
+  const N = Object.fromEntries(SPEC.nodes.map(n => [n.id, n]));
+  const G = Object.fromEntries(SPEC.groups.map(g => [g.id, g]));
+  const E = Object.fromEntries(SPEC.edges.map(e => [e.id, e]));
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const e of SPEC.edges) for (const k of ['from', 'to']) if (!N[e[k]]) throw new Error(`Edge "${e.id}": no node "${e[k]}"`);
+  for (const s of SPEC.scenarios) for (const st of s.steps) {
+    for (const ref of st.edges || []) if (!E[ref.replace('<', '')]) throw new Error(`Scenario "${s.id}": no edge "${ref}"`);
+    for (const id of st.nodes || []) if (!N[id]) throw new Error(`Scenario "${s.id}": no node "${id}"`);
+  }
+  let col = {}, view = { s:1, x:0, y:0 }, W = 0, H = 0, dpr = 1;
+  let scn = -1, step = 0, hover = null, pinned = null, raf = 0;
+
+  const toneOf = n => n.tone || (G[n.group] && G[n.group].tone) || 'outside';
+  const mid = n => [n.x + n.w / 2, n.y + n.h / 2];
+
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+    col = { bg:v('--bg'), panel:v('--panel'), ink:v('--ink'), muted:v('--muted'), line:v('--line'), accent:v('--accent'), warn:v('--warn') };
+    for (const t of Object.keys(TONE_NAMES)) col[t] = v('--t-' + t);
+  }
+
+  /* geometry */
+  function anchor(n, p) {
+    const [cx, cy] = mid(n), dx = p[0] - cx, dy = p[1] - cy;
+    if (!dx && !dy) return [cx, cy];
+    const s = Math.min(dx ? n.w / 2 / Math.abs(dx) : Infinity, dy ? n.h / 2 / Math.abs(dy) : Infinity);
+    return [cx + dx * s, cy + dy * s];
+  }
+  function pathOf(e) {
+    if (e._p) return e._p;
+    const a = N[e.from], b = N[e.to], via = e.via || [];
+    const first = via[0] || e.toPt || mid(b), last = via[via.length - 1] || e.fromPt || mid(a);
+    return e._p = [e.fromPt || anchor(a, first), ...via, e.toPt || anchor(b, last)];
+  }
+  function along(pts, t) {
+    const seg = []; let total = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); seg.push(l); total += l; }
+    let d = t * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? d / seg[i] : 0; return [pts[i][0] + (pts[i+1][0] - pts[i][0]) * k, pts[i][1] + (pts[i+1][1] - pts[i][1]) * k]; }
+      d -= seg[i];
+    }
+  }
+  function bounds(ids) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x, y, w = 0, h = 0) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+    if (ids) ids.forEach(id => { const n = N[id]; add(n.x, n.y, n.w, n.h); });
+    else { SPEC.groups.forEach(g => add(g.x, g.y, g.w, g.h)); SPEC.nodes.forEach(n => add(n.x, n.y, n.w, n.h)); SPEC.edges.forEach(e => pathOf(e).forEach(p => add(p[0], p[1]))); }
+    return [x0, y0, x1, y1];
+  }
+
+  /* scenario state */
+  const cur = () => scn < 0 ? null : SPEC.scenarios[scn];
+  function sets() {
+    const s = cur(); if (!s) return null;
+    const pathN = new Set, pathE = new Set, nowN = new Set, nowE = new Map;
+    s.steps.forEach((st, i) => {
+      (st.nodes || []).forEach(id => { pathN.add(id); if (i === step) nowN.add(id); });
+      (st.edges || []).forEach(ref => {
+        const back = ref[0] === '<', id = back ? ref.slice(1) : ref, e = E[id];
+        pathE.add(id); pathN.add(e.from); pathN.add(e.to);
+        if (i === step) { nowE.set(id, back); nowN.add(e.from); nowN.add(e.to); }
+      });
+    });
+    return { pathN, pathE, nowN, nowE };
+  }
+
+  /* drawing */
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  function wrap(text, max) {
+    const out = []; let line = '';
+    for (const word of text.split(' ')) { const t = line ? line + ' ' + word : word; if (line && ctx.measureText(t).width > max) { out.push(line); line = word; } else line = t; }
+    if (line) out.push(line); return out;
+  }
+  function head(tip, from, size, color) {
+    const a = Math.atan2(tip[1] - from[1], tip[0] - from[0]);
+    ctx.beginPath(); ctx.moveTo(tip[0], tip[1]);
+    ctx.lineTo(tip[0] - size * Math.cos(a - .42), tip[1] - size * Math.sin(a - .42));
+    ctx.lineTo(tip[0] - size * Math.cos(a + .42), tip[1] - size * Math.sin(a + .42));
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  }
+  function edgeColor(e, on) {
+    if (on) return col.accent; if (e.unknown) return col.warn;
+    const st = STYLES[e.style]; return st.tone ? col[st.tone] : st.soft ? col.muted : col.ink;
+  }
+  function drawEdge(e, alpha, on) {
+    const st = STYLES[e.style] || STYLES.push, pts = pathOf(e), c = edgeColor(e, on), w = st.w + (on ? 1.2 : 0), hs = 9 + w * 1.6;
+    ctx.globalAlpha = alpha; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = st.cap || 'butt'; ctx.lineJoin = 'round';
+    ctx.setLineDash(e.unknown ? [6, 6] : st.dash);
+    // stop the line short of each arrowhead so dashes never poke through the tip
+    const p = pts.map(q => q.slice()), cut = (i, j) => { const d = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]) || 1, k = Math.min(hs * .7, d * .5) / d; p[i][0] += (p[j][0] - p[i][0]) * k; p[i][1] += (p[j][1] - p[i][1]) * k; };
+    cut(p.length - 1, p.length - 2); if (e.both) cut(0, 1);
+    ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < p.length - 1; i++) ctx.arcTo(p[i][0], p[i][1], p[i+1][0], p[i+1][1], 12);
+    ctx.lineTo(p[p.length-1][0], p[p.length-1][1]); ctx.stroke(); ctx.setLineDash([]);
+    head(pts[pts.length-1], pts[pts.length-2], hs, c);
+    if (e.both) head(pts[0], pts[1], hs, c);
+  }
+  function drawLabel(e, alpha, on) {
+    const pts = pathOf(e), [px, py] = along(pts, e.labelAt ?? .5), x = px + (e.labelDx || 0), y = py + (e.labelDy || 0), c = edgeColor(e, on);
+    ctx.font = `${on ? 600 : 500} 12.5px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`;
+    const tw = ctx.measureText(e.label).width, badge = e.unknown ? 18 : 0, w = tw + badge + 12, h = 19;
+    ctx.globalAlpha = alpha; rr(x - w / 2, y - h / 2, w, h, 6); ctx.fillStyle = col.bg; ctx.fill();
+    if (on || e.unknown) { ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    if (e.unknown) {
+      ctx.beginPath(); ctx.arc(x - w / 2 + 12, y, 6.5, 0, 7); ctx.fillStyle = col.warn; ctx.fill();
+      ctx.fillStyle = col.bg; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', x - w / 2 + 12, y + .5);
+      ctx.font = `500 12.5px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`; ctx.textAlign = 'left';
+    }
+    ctx.fillStyle = on || e.unknown ? c : col.ink; ctx.fillText(e.label, x - w / 2 + 6 + badge, y + .5);
+  }
+  function drawGroup(g, alpha) {
+    const c = col[g.tone];
+    ctx.globalAlpha = alpha * .07; rr(g.x, g.y, g.w, g.h, 16); ctx.fillStyle = c; ctx.fill();
+    ctx.globalAlpha = alpha * .55; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = c; ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = alpha; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.font = '600 12px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif'; ctx.fillStyle = c;
+    const t = g.label.toUpperCase(); ctx.letterSpacing = '1px'; ctx.fillText(t, g.x + 14, g.y + 21);
+    const tw = ctx.measureText(t).width; ctx.letterSpacing = '0px';
+    if (g.note) { ctx.font = '500 12px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif'; ctx.fillStyle = col.muted; ctx.fillText(g.note, g.x + 14 + tw + 9, g.y + 21); }
+  }
+  function drawNode(n, alpha, on) {
+    const c = col[toneOf(n)], sel = n.id === pinned || n.id === hover;
+    ctx.globalAlpha = alpha; rr(n.x, n.y, n.w, n.h, 11); ctx.fillStyle = col.panel; ctx.fill();
+    ctx.globalAlpha = alpha * .13; ctx.fillStyle = c; ctx.fill();
+    ctx.globalAlpha = alpha; ctx.lineWidth = on ? 3 : sel ? 2.4 : 1.5; ctx.strokeStyle = on ? col.accent : c; ctx.stroke();
+    if (on) { ctx.globalAlpha = alpha * .22; ctx.lineWidth = 9; ctx.stroke(); ctx.globalAlpha = alpha; }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '500 12.5px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif';
+    const sub = n.sub ? wrap(n.sub, n.w - 18) : [], lh = 15.5, total = 20 + sub.length * lh, cx = n.x + n.w / 2;
+    let y = n.y + n.h / 2 - total / 2 + 10;
+    ctx.font = '600 16px "IBM Plex Sans",system-ui,sans-serif'; ctx.fillStyle = col.ink; ctx.fillText(n.label, cx, y);
+    ctx.font = '500 12.5px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif'; ctx.fillStyle = col.muted;
+    y += 19; for (const l of sub) { ctx.fillText(l, cx, y); y += lh; }
+  }
+  function draw(time) {
+    const S = sets();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = col.bg; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+    const dim = .14, aN = id => !S ? 1 : S.pathN.has(id) ? 1 : dim, aE = id => !S ? 1 : S.nowE.has(id) ? 1 : S.pathE.has(id) ? .5 : dim;
+    for (const g of SPEC.groups) drawGroup(g, !S || SPEC.nodes.some(n => n.group === g.id && S.pathN.has(n.id)) ? 1 : .35);
+    for (const e of SPEC.edges) drawEdge(e, aE(e.id), !!S && S.nowE.has(e.id));
+    for (const n of SPEC.nodes) drawNode(n, aN(n.id), !!S && S.nowN.has(n.id));
+    for (const e of SPEC.edges) if (!S || S.pathE.has(e.id)) drawLabel(e, !S ? 1 : S.nowE.has(e.id) ? 1 : .55, !!S && S.nowE.has(e.id));
+    if (S && !still) for (const [id, back] of S.nowE) {
+      const pts = pathOf(E[id]), t = ((time || 0) / 1700) % 1, p = along(pts, back ? 1 - t : t);
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fillStyle = col.accent; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = col.bg; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function paint() { cancelAnimationFrame(raf); const loop = t => { draw(t); if (scn >= 0 && !still) raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); }
+
+  /* view */
+  function fit(ids) {
+    const [x0, y0, x1, y1] = bounds(ids), pad = ids ? 70 : 22, w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2;
+    view.s = Math.min(W / w, H / h, ids ? 1.15 : 1.6);
+    view.x = (W - (x1 + x0) * view.s) / 2; view.y = (H - (y1 + y0) * view.s) / 2; paint();
+  }
+  const narrow = () => W < 700;
+  function focus() { const S = sets(); if (S && narrow()) fit([...S.nowN]); else fit(); }
+  function zoomAt(px, py, k) {
+    const s = Math.max(.15, Math.min(4, view.s * k)); k = s / view.s;
+    view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.s = s; paint();
+  }
+  function resize() {
+    const r = stage.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.max(1, devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); focus();
+  }
+
+  /* panel */
+  function show(i, st, quiet) {
+    scn = i; step = st; const s = cur();
+    document.querySelectorAll('#list button').forEach((b, k) => b.setAttribute('aria-current', k === i + 1 ? 'true' : 'false'));
+    $('where').textContent = s ? `${i + 1}. ${s.title} · step ${step + 1} of ${s.steps.length}` : 'Overview';
+    $('text').textContent = s ? s.steps[step].text : 'Everything at once. Pick one from the list, or press Next, to walk through it.';
+    $('prev').disabled = !s;
+    $('next').disabled = !!s && i === SPEC.scenarios.length - 1 && step === s.steps.length - 1;
+    const want = s ? s.id : 'overview';
+    if (!quiet && location.hash.slice(1) !== want) { try { history.replaceState(null, '', '#' + want); } catch { location.hash = want; } }
+    const act = document.querySelector('#list button[aria-current="true"]'); if (act && narrow()) act.scrollIntoView({ inline:'center', block:'nearest' });
+    focus();
+  }
+  function go(d) {
+    const s = cur();
+    if (!s) return d > 0 ? show(0, 0) : null;
+    const k = step + d;
+    if (k < 0) return scn === 0 ? show(-1, 0) : show(scn - 1, SPEC.scenarios[scn - 1].steps.length - 1);
+    if (k >= s.steps.length) return scn < SPEC.scenarios.length - 1 ? show(scn + 1, 0) : null;
+    show(scn, k);
+  }
+  function fromHash() { const id = location.hash.slice(1), i = SPEC.scenarios.findIndex(s => s.id === id); show(i, 0, true); }
+  function build() {
+    document.title = SPEC.title; $('title').textContent = SPEC.title; $('summary').textContent = SPEC.summary; if (SPEC.listLabel) $('listLabel').textContent = SPEC.listLabel;
+    const mk = (n, t, c) => `<li><button type="button"><span class="n">${n}</span><span class="t">${t}</span>${c ? `<span class="c">${c}</span>` : ''}</button></li>`;
+    $('list').innerHTML = mk('·', 'Overview') + SPEC.scenarios.map((s, i) => mk(i + 1, s.title, s.claim)).join('');
+    document.querySelectorAll('#list button').forEach((b, k) => b.onclick = () => show(k - 1, 0));
+    const used = [...new Set(SPEC.edges.map(e => e.style))];
+    const line = (d, w, cap, stroke) => `<svg width="46" height="12" viewBox="0 0 46 12" aria-hidden="true"><line x1="2" y1="6" x2="44" y2="6" stroke="${stroke}" stroke-width="${w}" stroke-dasharray="${d.join(' ')}" stroke-linecap="${cap || 'butt'}"/></svg>`;
+    $('keyEdges').innerHTML = used.map(k => { const s = STYLES[k]; return `<li>${line(s.dash, s.w, s.cap, s.tone ? `var(--t-${s.tone})` : s.soft ? 'var(--muted)' : 'currentColor')}${s.name}</li>`; }).join('')
+      + (SPEC.edges.some(e => e.unknown) ? `<li>${line([6, 6], 2, '', 'var(--warn)')}Open question (marked ?)</li>` : '')
+      + `<li>${line([], 3.2, '', 'var(--accent)')}Current step</li>`;
+    const tones = [...new Set(SPEC.nodes.map(toneOf))];
+    $('keyTones').innerHTML = tones.map(t => `<li><span class="sw" style="color:var(--t-${t})"></span>${TONE_NAMES[t]}</li>`).join('');
+    $('keyNotes').innerHTML = (SPEC.notes || []).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
+  }
+
+  /* pointer: pan, pinch, hover, tap */
+  const ptr = new Map; let moved = 0, pinch = 0;
+  const local = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  function hit(px, py) { const x = (px - view.x) / view.s, y = (py - view.y) / view.s; for (let i = SPEC.nodes.length - 1; i >= 0; i--) { const n = SPEC.nodes[i]; if (x >= n.x && x <= n.x + n.w && y >= n.y && y <= n.y + n.h) return n.id; } return null; }
+  function info() { const n = N[pinned || hover], el = $('info'); el.hidden = !n; if (n) { el.firstChild.textContent = n.label; el.lastChild.textContent = n.about || n.sub || ''; } }
+  cv.addEventListener('pointerdown', ev => { cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, local(ev)); moved = 0; pinch = 0; cv.classList.add('drag'); });
+  cv.addEventListener('pointermove', ev => {
+    const p = local(ev), was = ptr.get(ev.pointerId);
+    if (!was) { const h = hit(...p); if (h !== hover) { hover = h; cv.style.cursor = h ? 'pointer' : ''; info(); paint(); } return; }
+    ptr.set(ev.pointerId, p);
+    if (ptr.size === 1) { view.x += p[0] - was[0]; view.y += p[1] - was[1]; moved += Math.abs(p[0] - was[0]) + Math.abs(p[1] - was[1]); paint(); }
+    else if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinch); pinch = d; moved = 99; }
+  });
+  const up = ev => { if (!ptr.has(ev.pointerId)) return; const p = ptr.get(ev.pointerId); ptr.delete(ev.pointerId); pinch = 0; if (!ptr.size) cv.classList.remove('drag'); if (ev.type === 'pointerup' && moved < 6) { const h = hit(...p); pinned = h === pinned ? null : h; info(); paint(); } };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { if (hover) { hover = null; info(); paint(); } });
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); zoomAt(...local(ev), Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .0016))); }, { passive:false });
+
+  $('fit').onclick = () => fit(); $('zin').onclick = () => zoomAt(W / 2, H / 2, 1.25); $('zout').onclick = () => zoomAt(W / 2, H / 2, .8);
+  $('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+  $('keybtn').onclick = () => $('key').classList.toggle('open');
+  addEventListener('keydown', ev => { if (ev.target.closest('input,textarea,select')) return; if (ev.key === 'ArrowRight') { go(1); ev.preventDefault(); } else if (ev.key === 'ArrowLeft') { go(-1); ev.preventDefault(); } else if (ev.key === 'Escape') { $('key').classList.remove('open'); pinned = null; info(); show(-1, 0); } });
+  addEventListener('hashchange', fromHash);
+  const retheme = () => { readColors(); paint(); };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+  new ResizeObserver(resize).observe(stage);
+
+  readColors(); build(); resize(); fromHash();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
+})();
+</script>
+</body>
+</html>
